@@ -54,6 +54,7 @@ class Aplikasi:
         self.layar_aktif = "menu"
         self.mode = "ai"            # "ai" atau "pvp"
         self.level = "Sedang"
+        self.sisi_manusia = PUTIH   # warna yang dimainkan manusia saat lawan AI
         self.state = None
         self.dipilih = None         # id bidak yang sedang dipilih
         self.log = []
@@ -88,12 +89,14 @@ class Aplikasi:
     def _buat_tombol(self):
         cx = K.LEBAR_LAYAR // 2
         self.tombol_menu = [
-            Tombol((cx - 230, 300, 220, 48), "Lawan AI", "ai"),
-            Tombol((cx + 10, 300, 220, 48), "2 Pemain", "pvp"),
-            Tombol((cx - 230, 390, 140, 44), "Mudah", "Mudah"),
-            Tombol((cx - 70, 390, 140, 44), "Sedang", "Sedang"),
-            Tombol((cx + 90, 390, 140, 44), "Sulit", "Sulit"),
-            Tombol((cx - 110, 480, 220, 54), "MULAI", "mulai"),
+            Tombol((cx - 230, 285, 220, 46), "Lawan AI", "ai"),
+            Tombol((cx + 10, 285, 220, 46), "2 Pemain", "pvp"),
+            Tombol((cx - 230, 365, 220, 44), "Putih (jalan duluan)", PUTIH),
+            Tombol((cx + 10, 365, 220, 44), "Hitam", HITAM),
+            Tombol((cx - 230, 445, 140, 44), "Mudah", "Mudah"),
+            Tombol((cx - 70, 445, 140, 44), "Sedang", "Sedang"),
+            Tombol((cx + 90, 445, 140, 44), "Sulit", "Sulit"),
+            Tombol((cx - 110, 515, 220, 50), "MULAI", "mulai"),
         ]
         x0, y0 = 600, 250
         label = [("rotL", "Putar kiri (Q)"), ("U", "Atas (W)"), ("rotR", "Putar kanan (E)"),
@@ -116,14 +119,32 @@ class Aplikasi:
         self.sesi += 1
         self.layar_aktif = "main"
 
+    def sisi_ai(self):
+        return HITAM if self.sisi_manusia == PUTIH else PUTIH
+
+    def papan_dibalik(self):
+        """Kalau manusia main Hitam melawan AI, papan diputar 180 derajat
+        (bukan dicerminkan) supaya kesatria pemain tetap di bawah layar."""
+        return self.mode == "ai" and self.sisi_manusia == HITAM
+
+    def ke_layar(self, r, c):
+        """Mengubah koordinat papan menjadi posisi di layar (dan sebaliknya, karena simetris)."""
+        if self.papan_dibalik():
+            return UKURAN - 1 - r, UKURAN - 1 - c
+        return r, c
+
     def giliran_ai(self):
-        return self.mode == "ai" and self.state.giliran_siapa == HITAM and not self.state.pemenang
+        return self.mode == "ai" and self.state.giliran_siapa == self.sisi_ai() and not self.state.pemenang
 
     def lakukan_aksi(self, aksi):
         """Dipanggil saat pemain menekan tombol aksi atau keyboard.
         Aksi dikirim ke game_logic; kalau tidak sah, pesan alasannya ditampilkan."""
         if self.dipilih is None or self.ai_berpikir or self.state.pemenang or self.giliran_ai():
             return
+        if self.papan_dibalik():
+            # tombol dan W/A/S/D mengikuti arah layar; karena papan diputar 180 derajat,
+            # arahnya dibalik ke arah papan. Putar kiri/kanan tidak berubah (rotasi, bukan cermin).
+            aksi = {"U": "D", "D": "U", "L": "R", "R": "L"}.get(aksi, aksi)
         ok, baru, ket, kejadian = jalankan_aksi(self.state, self.dipilih, aksi)
         if not ok:
             self.pesan = ket
@@ -134,6 +155,10 @@ class Aplikasi:
     def _terapkan(self, baru, ket, kejadian, sisi):
         """Mengganti state lama dengan state baru, menulis log, dan memutar suara."""
         nama = "Putih" if sisi == PUTIH else "Hitam"
+        if self.papan_dibalik():
+            # papan diputar 180 derajat, jadi nama arah di riwayat ikut dibalik agar sesuai layar
+            tukar = {"atas": "bawah", "bawah": "atas", "kiri": "kanan", "kanan": "kiri"}
+            ket = " ".join(tukar.get(kata, kata) for kata in ket.split(" "))
         self.log.insert(0, f"{nama}: {ket}")
         self.pesan = ""
         self.bunyi(kejadian)
@@ -170,13 +195,13 @@ class Aplikasi:
             self.state = lewati_giliran(self.state)
             return
         _, _, baru, ket, kejadian = langkah
-        self._terapkan(baru, ket + "  (AI)", kejadian, HITAM)
+        self._terapkan(baru, ket + "  (AI)", kejadian, self.sisi_ai())
 
     # ------------------------------------------------------------------ input
     def kotak_dari_mouse(self, pos):
         x, y = pos[0] - K.POS_PAPAN[0], pos[1] - K.POS_PAPAN[1]
         if 0 <= x < UKURAN * K.UKURAN_KOTAK and 0 <= y < UKURAN * K.UKURAN_KOTAK:
-            return y // K.UKURAN_KOTAK, x // K.UKURAN_KOTAK
+            return self.ke_layar(y // K.UKURAN_KOTAK, x // K.UKURAN_KOTAK)
         return None
 
     def proses_event(self, e):
@@ -188,6 +213,8 @@ class Aplikasi:
                             self.mode = t.kode
                         elif t.kode in K.LEVEL_AI:
                             self.level = t.kode
+                        elif t.kode in (PUTIH, HITAM):
+                            self.sisi_manusia = t.kode
                         else:
                             self.mulai_permainan()
                 return
@@ -226,16 +253,16 @@ class Aplikasi:
         L.blit(t, t.get_rect(center=(cx, 210)))
         L.blit(self.img[PUTIH], (cx - 330, 110))
         L.blit(pygame.transform.rotate(self.img[HITAM], 180), (cx + 230, 110))
-        for judul, y in (("Mode permainan", 280), ("Tingkat kesulitan AI", 370)):
+        for judul, y in (("Mode permainan", 268), ("Main sebagai", 348), ("Tingkat kesulitan AI", 428)):
             t = self.font.render(judul, True, K.WARNA_REDUP)
             L.blit(t, t.get_rect(center=(cx, y)))
         for tb in self.tombol_menu:
-            tb.dipilih = tb.kode in (self.mode, self.level)
-            tb.aktif = not (tb.kode in K.LEVEL_AI and self.mode == "pvp")
+            tb.dipilih = tb.kode in (self.mode, self.level, self.sisi_manusia)
+            tb.aktif = not ((tb.kode in K.LEVEL_AI or tb.kode in (PUTIH, HITAM)) and self.mode == "pvp")
             tb.gambar(L, self.font)
         t = self.font_kecil.render("Kendali: klik kesatria, lalu W/A/S/D untuk gerak dan Q/E untuk putar.",
                                    True, K.WARNA_REDUP)
-        L.blit(t, t.get_rect(center=(cx, 575)))
+        L.blit(t, t.get_rect(center=(cx, 598)))
 
     def gambar_papan(self):
         L, s = self.layar, self.state
@@ -247,13 +274,15 @@ class Aplikasi:
                 warna = K.WARNA_GELAP if (r + c) % 2 else K.WARNA_TERANG
                 pygame.draw.rect(L, warna, (x0 + c * k, y0 + r * k, k, k))
         for b in s.bidak:
-            img = pygame.transform.rotate(self.img[b.sisi], -90 * b.arah)
-            pusat = (x0 + b.c * k + k // 2, y0 + b.r * k + k // 2)
+            arah_layar = (b.arah + 2) % 4 if self.papan_dibalik() else b.arah
+            img = pygame.transform.rotate(self.img[b.sisi], -90 * arah_layar)
+            r, c = self.ke_layar(b.r, b.c)
+            pusat = (x0 + c * k + k // 2, y0 + r * k + k // 2)
             if b.id == self.dipilih:
                 pygame.draw.circle(L, K.WARNA_PILIH, pusat, int(k * 0.45), 5)
             L.blit(img, img.get_rect(center=pusat))
             lbl = self.font_kecil.render(b.id, True, (60, 40, 20))
-            L.blit(lbl, (x0 + b.c * k + 4, y0 + b.r * k + 2))
+            L.blit(lbl, (x0 + c * k + 4, y0 + r * k + 2))
 
     def gambar_panel(self):
         L, s = self.layar, self.state
@@ -275,7 +304,7 @@ class Aplikasi:
             pygame.draw.circle(L, K.WARNA_PILIH if on else K.WARNA_GARIS, (700 + i * 26, 112), 9)
         L.blit(self.font.render(f"Putih: {s.jumlah(PUTIH)}    Hitam: {s.jumlah(HITAM)}", True, K.WARNA_TEKS),
                (600, 135))
-        mode = "Lawan AI (" + self.level + ")" if self.mode == "ai" else "2 Pemain"
+        mode = f"Lawan AI ({self.level}), kamu {self.sisi_manusia.capitalize()}" if self.mode == "ai" else "2 Pemain"
         L.blit(self.font_kecil.render("Mode: " + mode, True, K.WARNA_REDUP), (600, 165))
         petunjuk = "Pilih kesatriamu dulu (klik di papan)." if self.dipilih is None else f"Terpilih: {self.dipilih}"
         L.blit(self.font_kecil.render(petunjuk, True, K.WARNA_REDUP), (600, 190))
