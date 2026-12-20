@@ -24,6 +24,12 @@ Aturan
 - Kesatria yang terdorong keluar arena gugur. Tidak boleh berjalan sendiri keluar arena.
 - Menang kalau kesatria lawan habis. Setelah 30 giliran, sisa kesatria terbanyak menang.
 
+Mode
+- Lawan AI: pilih main sebagai Putih (jalan duluan) atau Hitam. Kalau main Hitam,
+  papan diputar 180 derajat (bukan dicerminkan) supaya kesatriamu tetap di bawah layar.
+  Tombol dan W/A/S/D tetap mengikuti arah layar.
+- 2 Pemain: gantian di satu laptop.
+
 Kendali
 - Klik kesatria untuk memilih.
 - W/A/S/D = gerak atas/kiri/bawah/kanan, Q/E = putar kiri/kanan (atau klik tombol di panel).
